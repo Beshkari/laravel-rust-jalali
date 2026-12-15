@@ -1,0 +1,43 @@
+name: Prepare release artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  security:
+    uses: ./.github/workflows/dependency-audit.yml
+
+  package:
+    needs: [verify, security]
+    if: success() && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Match the tag to the crate version
+        shell: bash
+        run: |
+          version="$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          test "$GITHUB_REF_NAME" = "v$version"
+          echo "CRATE_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Package and checksum
+        shell: bash
+        run: |
+          cargo package --locked --all-features
+          cd target/package
+          sha256sum "laravel-rust-jalali-$CRATE_VERSION.crate" > SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: laravel-rust-jalali-${{ env.CRATE_VERSION }}
+          path: |
+            target/package/laravel-rust-jalali-${{ env.CRATE_VERSION }}.crate
+            target/package/SHA256SUMS
+          if-no-files-found: error

@@ -1,0 +1,55 @@
+[package]
+name = "laravel-rust-jalali"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Typed Solar Hijri dates with optional Laravel Rust integration"
+license = "MIT"
+repository = "https://github.com/Beshkari/laravel-rust-jalali"
+readme = "README.md"
+keywords = ["jalali", "persian", "solar-hijri", "laravel", "calendar"]
+categories = ["date-and-time", "localization"]
+include = [
+    "/src/**", "/tests/**", "/examples/**", "/benches/**",
+    "/README.md", "/README.fa.md", "/CHANGELOG.md", "/CONTRIBUTING.md",
+    "/SECURITY.md", "/LICENSE",
+]
+
+[features]
+default = []
+serde = ["dep:serde"]
+laravel = ["dep:laravel", "jiff/static"]
+
+[dependencies]
+calendrical_calculations = "=0.2.4"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+laravel = { package = "laravel-rust", version = "~0.3.0", default-features = false, optional = true }
+serde = { version = "1", optional = true }
+
+[dev-dependencies]
+proptest = { version = "1.9", default-features = false, features = ["std"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[package.metadata.docs.rs]
+all-features = true
+
+[[example]]
+name = "laravel_controller"
+required-features = ["laravel"]
+
+[[example]]
+name = "laravel_validation"
+required-features = ["laravel"]
+
+[[example]]
+name = "laravel_rest"
+required-features = ["laravel"]
+
+[[example]]
+name = "standalone_json"
+required-features = ["serde"]
+
+[[bench]]
+name = "conversion"
+harness = false

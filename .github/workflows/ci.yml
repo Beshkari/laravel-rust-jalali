@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      macos_arm64:
+        description: Run the additional macOS ARM64 checks only
+        type: boolean
+        default: false
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Rust ${{ matrix.rust }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.macos_arm64 && '["macos-15"]' || '["ubuntu-latest","windows-latest","macos-15-intel"]') }}
+        rust: ['1.99.0']
+        include: ${{ fromJSON(inputs.macos_arm64 && '[]' || '[{"os":"ubuntu-latest","rust":"stable"}]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Install and report Rust
+        run: |
+          rustup toolchain install ${{ matrix.rust }} --profile minimal --component rustfmt,clippy
+          rustc +${{ matrix.rust }} --version
+      - run: cargo +${{ matrix.rust }} fmt --all -- --check
+      - run: cargo +${{ matrix.rust }} clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo +${{ matrix.rust }} test --locked --no-default-features
+      - run: cargo +${{ matrix.rust }} test --locked --no-default-features --features serde
+      - run: cargo +${{ matrix.rust }} test --locked --no-default-features --features laravel
+      - run: cargo +${{ matrix.rust }} test --locked --all-features
+      - run: cargo +${{ matrix.rust }} doc --locked --all-features --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo +${{ matrix.rust }} run --locked --example core
+      - run: cargo +${{ matrix.rust }} run --locked --features serde --example standalone_json
+      - run: cargo +${{ matrix.rust }} run --locked --features laravel --example laravel_controller
+      - run: cargo +${{ matrix.rust }} run --locked --features laravel --example laravel_validation
+      - run: cargo +${{ matrix.rust }} run --locked --features laravel --example laravel_rest
+
+  package-check:
+    name: Verify crate package and consumer installs
+    if: ${{ !inputs.macos_arm64 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo package --locked --all-features
+      - run: bash .github/scripts/check-packaged-consumers.sh target/package/laravel-rust-jalali-*.crate
+      - run: cargo publish --locked --all-features --dry-run
